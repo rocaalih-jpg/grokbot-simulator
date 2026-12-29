@@ -4,37 +4,40 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GrokBot Simulator</title>
+<title>GrokBot Autonomous Analyst</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#080d14;color:#e8edf5;font-family:Arial,sans-serif;padding:20px}
-header{display:flex;justify-content:space-between;align-items:center}
+body{margin:0;background:#080d14;color:#edf2fa;font-family:Arial,sans-serif;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 h1{font-size:25px}
 small{color:#8995a6}
-.tag{color:#55df9b;background:#123527;padding:8px;border-radius:8px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}
-.card{background:#121c29;border:1px solid #26364a;padding:17px;border-radius:13px}
-.value{font-size:25px;font-weight:bold;margin-top:12px}
+.tag{color:#55df9b;background:#123527;padding:10px;border-radius:10px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.card{background:#121c29;border:1px solid #26364a;border-radius:16px;padding:18px;margin:14px 0;min-width:0}
+.value{font-size:23px;font-weight:bold;margin-top:12px}
 .green{color:#55df9b}
 .red{color:#ff737d}
-button{background:#176c4b;color:white;border:0;padding:13px;border-radius:9px;font-weight:bold;margin:5px 3px 5px 0}
+button{background:#176c4b;color:white;border:0;border-radius:10px;padding:12px;font-weight:bold;margin:5px 3px}
 .secondary{background:#26364a}
-#chart{width:100%;height:160px;background:#0d1622;border-radius:10px}
-#log{font-size:13px;line-height:2;max-height:230px;overflow:auto}
+.asset{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#log{font-size:13px;line-height:1.8;max-height:280px;overflow:auto}
+.signal{font-weight:bold;color:#55df9b}
+@media(max-width:450px){body{padding:12px}.grid{gap:8px}.card{padding:13px}}
 </style>
 </head>
 <body>
+
 <header>
 <div>
-<h1>🤖 GrokBot</h1>
-<small>Market Simulator v1.0</small>
+<h1>🤖 GrokBot 2.0</h1>
+<small>Autonomous Crypto Analyst</small>
 </div>
-<span class="tag">SIMULATION</span>
+<span class="tag">PAPER SIMULATION</span>
 </header>
 
 <div class="grid">
 <div class="card">
-<small>SIMULATED BALANCE</small>
+<small>VIRTUAL BALANCE</small>
 <div class="value" id="balance">$1,000.00</div>
 </div>
 <div class="card">
@@ -42,104 +45,209 @@ button{background:#176c4b;color:white;border:0;padding:13px;border-radius:9px;fo
 <div class="value green" id="profit">$0.00</div>
 </div>
 <div class="card">
-<small>PRICE</small>
-<div class="value" id="price">$100.00</div>
+<small>PORTFOLIO VALUE</small>
+<div class="value" id="portfolio">$1,000.00</div>
 </div>
 <div class="card">
 <small>DECISIONS</small>
-<div class="value" id="count">0</div>
+<div class="value" id="decisions">0</div>
 </div>
 </div>
 
 <div class="card">
-<h3>Market chart</h3>
-<canvas id="chart"></canvas>
-<p id="signal">Waiting for simulation...</p>
-<button onclick="tick()">Simulate market move</button>
-<button class="secondary" onclick="automatic()">Auto simulation</button>
-<button class="secondary" onclick="stop()">Pause</button>
-<button class="secondary" onclick="reset()">Reset</button>
+<h2>Market prices</h2>
+<div id="prices">Connecting to market data...</div>
+<small id="updated">Waiting for data...</small>
 </div>
 
-<div class="card" style="margin-top:15px">
-<h3>Activity history</h3>
-<div id="log">Simulator ready. No real transactions.</div>
+<div class="card">
+<h2>Autonomous analysis</h2>
+<p id="status">Waiting for market data...</p>
+<p><small>Rule-based simulated decisions. Not connected to Grok AI.</small></p>
+<button onclick="refresh()">Analyze now</button>
+<button class="secondary" onclick="toggleBot()" id="toggle">Pause bot</button>
 </div>
 
-<p><small>Educational simulation. All prices and results are fictional. No real trading or Grok API connection.</small></p>
+<div class="card">
+<h2>Virtual portfolio</h2>
+<div id="holdings"></div>
+</div>
+
+<div class="card">
+<h2>Decision history</h2>
+<div id="log">No decisions yet.</div>
+<button class="secondary" onclick="resetBot()">Reset simulation</button>
+</div>
 
 <script>
-let balance=1000,price=100,initial=1000,count=0;
-let history=[100],timer=null;
+const coins={
+ bitcoin:{name:"Bitcoin",symbol:"BTC"},
+ ethereum:{name:"Ethereum",symbol:"ETH"},
+ solana:{name:"Solana",symbol:"SOL"}
+};
 
-function draw(){
-const c=document.getElementById("chart");
-const ctx=c.getContext("2d");
-c.width=c.clientWidth*devicePixelRatio;
-c.height=160*devicePixelRatio;
-ctx.scale(devicePixelRatio,devicePixelRatio);
-let w=c.clientWidth,h=160;
-ctx.clearRect(0,0,w,h);
-let min=Math.min(...history)-2,max=Math.max(...history)+2;
-ctx.beginPath();
-history.forEach((v,i)=>{
-let x=i*w/(history.length-1||1);
-let y=h-(v-min)/(max-min)*h;
-i?ctx.lineTo(x,y):ctx.moveTo(x,y);
-});
-ctx.strokeStyle="#55df9b";
-ctx.lineWidth=2;
-ctx.stroke();
+const initial={
+ cash:1000,
+ holdings:{bitcoin:0,ethereum:0,solana:0},
+ history:[],
+ prices:{},
+ snapshots:{},
+ lastTrade:{},
+ decisions:0
+};
+
+let state;
+try{
+ state=JSON.parse(localStorage.getItem("grokbot_v2"))||structuredClone(initial);
+}catch(e){state=structuredClone(initial)}
+
+let running=true;
+let busy=false;
+
+function save(){
+ localStorage.setItem("grokbot_v2",JSON.stringify(state));
+ render();
 }
 
-function update(){
-document.getElementById("balance").textContent="$"+balance.toFixed(2);
-let p=balance-initial;
-let el=document.getElementById("profit");
-el.textContent=(p>=0?"+":"")+"$"+p.toFixed(2);
-el.className="value "+(p>=0?"green":"red");
-document.getElementById("price").textContent="$"+price.toFixed(2);
-document.getElementById("count").textContent=count;
-draw();
+function money(n){
+ return "$"+Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
 }
 
-function log(msg){
-let box=document.getElementById("log");
-box.innerHTML="<div>"+new Date().toLocaleTimeString()+" — "+msg+"</div>"+box.innerHTML;
+function log(message){
+ state.history.unshift(new Date().toLocaleTimeString()+" — "+message);
+ state.history=state.history.slice(0,40);
 }
 
-function tick(){
-let change=(Math.random()-.5)*4;
-price=Math.max(1,price+change);
-history.push(price);
-if(history.length>35)history.shift();
-count++;
-let signal=change>.5?"HYPOTHETICAL BUY":change<-.5?"HYPOTHETICAL SELL":"WAIT";
-document.getElementById("signal").textContent="Simulator signal: "+signal;
-log(signal+" | fictional price $"+price.toFixed(2));
-update();
+function render(){
+ const prices=state.prices;
+ let total=state.cash;
+
+ Object.keys(coins).forEach(id=>{
+  total+=(state.holdings[id]||0)*(prices[id]||0);
+ });
+
+ document.getElementById("balance").textContent=money(state.cash);
+ document.getElementById("portfolio").textContent=money(total);
+ document.getElementById("profit").textContent=(total>=1000?"+":"")+money(total-1000);
+ document.getElementById("decisions").textContent=state.decisions;
+
+ document.getElementById("prices").innerHTML=
+ Object.keys(coins).map(id=>`
+ <div class="asset">
+ <b>${coins[id].symbol}</b>
+ <span>${prices[id]?money(prices[id]):"Loading..."}</span>
+ </div>`).join("<hr>");
+
+ document.getElementById("holdings").innerHTML=
+ Object.keys(coins).map(id=>`
+ <div class="asset">
+ <b>${coins[id].symbol}</b>
+ <span>${(state.holdings[id]||0).toFixed(6)}</span>
+ </div>`).join("<hr>");
+
+ document.getElementById("log").innerHTML=
+ state.history.length?state.history.map(x=>`<div>${x}</div>`).join(""):"No decisions yet.";
 }
 
-function automatic(){
-stop();
-timer=setInterval(tick,2000);
-log("Automatic simulation started");
+async function refresh(){
+ if(busy)return;
+ busy=true;
+ document.getElementById("status").textContent="Fetching public market prices...";
+
+ try{
+ const url="https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd";
+ const response=await fetch(url);
+ if(!response.ok)throw new Error("Market data temporarily unavailable");
+ const data=await response.json();
+
+ const now=Date.now();
+
+ Object.keys(coins).forEach(id=>{
+  const price=data[id]?.usd;
+  if(!price)return;
+
+  state.prices[id]=price;
+  state.snapshots[id]=state.snapshots[id]||[];
+  state.snapshots[id].push({price,time:now});
+  state.snapshots[id]=state.snapshots[id].slice(-10);
+ });
+
+ document.getElementById("updated").textContent="Last update: "+new Date().toLocaleTimeString();
+
+ if(running)analyze();
+
+ save();
+ }catch(error){
+ document.getElementById("status").textContent="Market data unavailable. Will retry automatically.";
+ }finally{
+ busy=false;
+ }
 }
 
-function stop(){
-if(timer)clearInterval(timer);
-timer=null;
+function analyze(){
+ let messages=[];
+
+ Object.keys(coins).forEach(id=>{
+  const samples=state.snapshots[id]||[];
+  if(samples.length<3){
+   messages.push(coins[id].symbol+": collecting observations");
+   return;
+  }
+
+  const old=samples[0].price;
+  const current=state.prices[id];
+  const change=((current-old)/old)*100;
+  const last=state.lastTrade[id]||0;
+
+  if(Date.now()-last<300000){
+   messages.push(coins[id].symbol+": waiting for next review");
+   return;
+  }
+
+  if(change>0.25 && state.cash>=50){
+   const amount=Math.min(50,state.cash);
+   state.cash-=amount;
+   state.holdings[id]+=amount/current;
+   state.lastTrade[id]=Date.now();
+   state.decisions++;
+   log("SIMULATED BUY "+coins[id].symbol+" — "+money(amount));
+   messages.push(coins[id].symbol+": simulated BUY");
+  }
+  else if(change< -0.25 && state.holdings[id]>0){
+   const quantity=state.holdings[id]*0.25;
+   const amount=quantity*current;
+   state.holdings[id]-=quantity;
+   state.cash+=amount;
+   state.lastTrade[id]=Date.now();
+   state.decisions++;
+   log("SIMULATED SELL "+coins[id].symbol+" — "+money(amount));
+   messages.push(coins[id].symbol+": simulated SELL");
+  }
+  else{
+   messages.push(coins[id].symbol+": WAIT");
+  }
+ });
+
+ document.getElementById("status").textContent=messages.join(" | ");
 }
 
-function reset(){
-stop();
-balance=1000;price=100;count=0;history=[100];
-document.getElementById("signal").textContent="Waiting for simulation...";
-log("Simulator reset");
-update();
+function toggleBot(){
+ running=!running;
+ document.getElementById("toggle").textContent=running?"Pause bot":"Resume bot";
+ document.getElementById("status").textContent=running?"Bot resumed":"Bot paused";
 }
 
-update();
+function resetBot(){
+ if(!confirm("Reset all virtual balances and history?"))return;
+ state=structuredClone(initial);
+ save();
+ document.getElementById("status").textContent="Simulation reset.";
+}
+
+render();
+refresh();
+setInterval(()=>{if(running)refresh()},60000);
 </script>
 </body>
 </html>
+
