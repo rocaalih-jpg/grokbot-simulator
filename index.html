@@ -1,0 +1,145 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrokBot Simulator</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d14;color:#e8edf5;font-family:Arial,sans-serif;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:25px}
+small{color:#8995a6}
+.tag{color:#55df9b;background:#123527;padding:8px;border-radius:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}
+.card{background:#121c29;border:1px solid #26364a;padding:17px;border-radius:13px}
+.value{font-size:25px;font-weight:bold;margin-top:12px}
+.green{color:#55df9b}
+.red{color:#ff737d}
+button{background:#176c4b;color:white;border:0;padding:13px;border-radius:9px;font-weight:bold;margin:5px 3px 5px 0}
+.secondary{background:#26364a}
+#chart{width:100%;height:160px;background:#0d1622;border-radius:10px}
+#log{font-size:13px;line-height:2;max-height:230px;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+<div>
+<h1>🤖 GrokBot</h1>
+<small>Market Simulator v1.0</small>
+</div>
+<span class="tag">SIMULATION</span>
+</header>
+
+<div class="grid">
+<div class="card">
+<small>SIMULATED BALANCE</small>
+<div class="value" id="balance">$1,000.00</div>
+</div>
+<div class="card">
+<small>SIMULATED P/L</small>
+<div class="value green" id="profit">$0.00</div>
+</div>
+<div class="card">
+<small>PRICE</small>
+<div class="value" id="price">$100.00</div>
+</div>
+<div class="card">
+<small>DECISIONS</small>
+<div class="value" id="count">0</div>
+</div>
+</div>
+
+<div class="card">
+<h3>Market chart</h3>
+<canvas id="chart"></canvas>
+<p id="signal">Waiting for simulation...</p>
+<button onclick="tick()">Simulate market move</button>
+<button class="secondary" onclick="automatic()">Auto simulation</button>
+<button class="secondary" onclick="stop()">Pause</button>
+<button class="secondary" onclick="reset()">Reset</button>
+</div>
+
+<div class="card" style="margin-top:15px">
+<h3>Activity history</h3>
+<div id="log">Simulator ready. No real transactions.</div>
+</div>
+
+<p><small>Educational simulation. All prices and results are fictional. No real trading or Grok API connection.</small></p>
+
+<script>
+let balance=1000,price=100,initial=1000,count=0;
+let history=[100],timer=null;
+
+function draw(){
+const c=document.getElementById("chart");
+const ctx=c.getContext("2d");
+c.width=c.clientWidth*devicePixelRatio;
+c.height=160*devicePixelRatio;
+ctx.scale(devicePixelRatio,devicePixelRatio);
+let w=c.clientWidth,h=160;
+ctx.clearRect(0,0,w,h);
+let min=Math.min(...history)-2,max=Math.max(...history)+2;
+ctx.beginPath();
+history.forEach((v,i)=>{
+let x=i*w/(history.length-1||1);
+let y=h-(v-min)/(max-min)*h;
+i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+});
+ctx.strokeStyle="#55df9b";
+ctx.lineWidth=2;
+ctx.stroke();
+}
+
+function update(){
+document.getElementById("balance").textContent="$"+balance.toFixed(2);
+let p=balance-initial;
+let el=document.getElementById("profit");
+el.textContent=(p>=0?"+":"")+"$"+p.toFixed(2);
+el.className="value "+(p>=0?"green":"red");
+document.getElementById("price").textContent="$"+price.toFixed(2);
+document.getElementById("count").textContent=count;
+draw();
+}
+
+function log(msg){
+let box=document.getElementById("log");
+box.innerHTML="<div>"+new Date().toLocaleTimeString()+" — "+msg+"</div>"+box.innerHTML;
+}
+
+function tick(){
+let change=(Math.random()-.5)*4;
+price=Math.max(1,price+change);
+history.push(price);
+if(history.length>35)history.shift();
+count++;
+let signal=change>.5?"HYPOTHETICAL BUY":change<-.5?"HYPOTHETICAL SELL":"WAIT";
+document.getElementById("signal").textContent="Simulator signal: "+signal;
+log(signal+" | fictional price $"+price.toFixed(2));
+update();
+}
+
+function automatic(){
+stop();
+timer=setInterval(tick,2000);
+log("Automatic simulation started");
+}
+
+function stop(){
+if(timer)clearInterval(timer);
+timer=null;
+}
+
+function reset(){
+stop();
+balance=1000;price=100;count=0;history=[100];
+document.getElementById("signal").textContent="Waiting for simulation...";
+log("Simulator reset");
+update();
+}
+
+update();
+</script>
+</body>
+</html>
