@@ -363,7 +363,7 @@ async function fetchData() {
   $('error').textContent='';
 
   try {
-    const base='https://api.binance.com/api/v3';
+    const base='https://data-api.binance.vision/api/v3';
 
     const [t,k]=await Promise.all([
       fetch(`${base}/ticker/24hr?symbol=${symbol}`),
